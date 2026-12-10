@@ -31,7 +31,8 @@ Each becomes a module with its existing contract, demo data, detail view, change
 - [x] Camera: frames pause on hidden pages; WATCH LIVE opens the go2rtc player full screen
 - [x] `lab-touch` layout (800×480): HOME, PRINTERS, CAMERAS, CLIMATE, NETWORK
 - [x] LabPi1 agent and rackmain1 lab-node collector (`ap3x-wall-data-collectors`) feeding `/lab-node-data/current.json`
-- [ ] go2rtc on LabPi1 for the printer cameras, relayed by rackmain1's go2rtc: `lab_x1c` done; `lab_h2c`, `lab_p2s`, `lab_r1` to follow
+- [x] go2rtc on LabPi1 relays `lab_x1c`, `lab_h2c`, and `lab_p2s` through rackmain1's go2rtc; all three return nonempty frames through the LabTouch1 route
+- [ ] Add `lab_r1` if that camera is installed and needed
 - [ ] Router-wide network traffic (the feed's `router` block)
 - [ ] Lab temperature / humidity sensor, HVAC, and light controls once hardware is chosen
 
