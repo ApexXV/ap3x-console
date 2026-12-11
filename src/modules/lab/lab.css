@@ -25,7 +25,7 @@
 .lab-card.is-absent .lab-big b { font-size: 2.1em; color: var(--muted); }
 .lab-card.is-error .lab-big b { font-size: 2.4em; }
 .lab-card .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: auto; }
-.lab-drying-detail { display: grid; gap: .13em; min-width: 0; max-height: 5em; overflow: auto; padding: .27em .33em; background: rgba(7, 23, 34, .7); border-left: .13em solid var(--ap3x-cyan); }
+.lab-drying-detail { display: grid; gap: .13em; min-width: 0; max-height: 5em; flex-shrink: 0; overflow: auto; padding: .27em .33em; background: rgba(7, 23, 34, .7); border-left: .13em solid var(--ap3x-cyan); }
 .lab-drying-detail strong { color: var(--ap3x-cyan); font-size: .47em; letter-spacing: .13em; }
 .lab-drying-empty { color: var(--muted); font-size: .53em; }
 .lab-drying-unit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .33em; align-items: start; }
