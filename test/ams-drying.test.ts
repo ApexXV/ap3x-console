@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import command57 from "../layouts/command-57.json";
 import command1080 from "../layouts/command-1080.json";
 import { SourceHub } from "../src/core/sources";
+import { homeModule } from "../src/modules/home";
 import { dryingTileLine, labModule, parseLab } from "../src/modules/lab";
 
 const NOW = Date.parse("2026-12-11T20:30:00Z");
@@ -66,5 +67,23 @@ describe("AMS drying on Command 57", () => {
     const device = parseLab(payload, NOW).devices[0]!;
     expect(dryingTileLine(device)).toBe("AMS HT-A · DRYING · 48H CYCLE · +1 MORE");
     expect(device.drying).toHaveLength(2);
+  });
+
+  it("reports AMS drying instead of all idle while preserving printer error precedence", () => {
+    const idleFeed = { ...feed, devices: feed.devices.map((device) => ({ ...device, state: "idle", error: null })) };
+    const hub = new SourceHub(async () => null, () => NOW);
+    for (const source of labModule.sources) hub.register(source);
+    const ctx = { now: NOW, mode: "live" as const, stageWidth: 3200, settings: {}, sources: hub.fromPayloads({ printers: idleFeed }) };
+    const model = labModule.model(ctx);
+    expect(labModule.chip!(model)).toEqual({ label: "1 AMS DRYING", tone: "info" });
+    expect(labModule.detail!(model, ctx, { state: {}, rebuild() {} }).chip).toEqual({ label: "1 AMS DRYING", tone: "info" });
+
+    const homeHub = new SourceHub(async () => null, () => NOW);
+    for (const source of homeModule.sources) homeHub.register(source);
+    const homeCtx = { now: NOW, mode: "live" as const, stageWidth: 800,
+      settings: { place: "LAB", pages: { printers: "printers" } }, sources: homeHub.fromPayloads({ printers: idleFeed }) };
+    const card = homeModule.model(homeCtx).cards.find((item) => item.key === "printers");
+    expect(card).toMatchObject({ detail: "1 AMS drying", tone: "info" });
+    expect(labModule.chip!(parseLab(feed, NOW))).toEqual({ label: "2 ERROR", tone: "bad" });
   });
 });

@@ -1,7 +1,7 @@
 import { el, setTone } from "../../core/dom";
 import { clockOf, TZ } from "../../core/format";
 import type { ModuleManifest, Tone } from "../../core/types";
-import { labModule, parseLab, PRINTERS_SOURCE } from "../lab";
+import { activeDryers, labModule, parseLab, PRINTERS_SOURCE } from "../lab";
 import { labRosterCoverage } from "../lab/roster";
 import { demoLabNode } from "../labnode/demo";
 import { LAB_NODE_SOURCE, parseLabNode, rateText } from "../labnode/parse";
@@ -62,6 +62,7 @@ export const homeModule: ModuleManifest<HomeModel, HomeSettings> = {
     const sum = (key: "rxBps" | "txBps") => physical.reduce<number | null>((t, i) => (i[key] === null ? t : (t ?? 0) + i[key]!), null);
     const finishing = lab.devices.filter((d) => d.job?.remaining !== null && d.job?.remaining !== undefined && ["printing", "cutting"].includes(d.state))
       .sort((a, b) => a.job!.remaining! - b.job!.remaining!)[0];
+    const dryers = activeDryers(lab);
     return {
       place: String(ctx.settings.place || "LAB").toUpperCase(),
       temp: weather.temp,
@@ -72,8 +73,8 @@ export const homeModule: ModuleManifest<HomeModel, HomeSettings> = {
           value: lab.status === "NO FEED" ? "—" : roster ? `${roster.present}/${roster.expected}` : `${lab.active}/${lab.devices.length}`,
           detail: lab.status === "NO FEED" ? "No printer feed" : lab.errors ? `${lab.errors} need attention`
             : roster?.missing ? `${roster.missing} not in feed`
-              : finishing ? `${finishing.name} · ${Math.max(1, Math.round(finishing.job!.remaining! / 60))} min left` : lab.active ? "Working" : "All idle",
-          tone: lab.status === "NO FEED" ? "muted" : lab.errors ? "bad" : lab.status === "STALE" || roster?.missing ? "warn" : lab.active ? "info" : "good",
+              : finishing ? `${finishing.name} · ${Math.max(1, Math.round(finishing.job!.remaining! / 60))} min left` : lab.active ? "Working" : dryers ? `${dryers} AMS drying` : "All idle",
+          tone: lab.status === "NO FEED" ? "muted" : lab.errors ? "bad" : lab.status === "STALE" || roster?.missing ? "warn" : lab.active || dryers ? "info" : "good",
         },
         {
           key: "nodes", label: "MACHINES", page: pages.nodes ?? null,

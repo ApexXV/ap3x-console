@@ -81,6 +81,8 @@ export function parseLab(payload: unknown, now: number): LabModel {
   };
 }
 
+export const activeDryers = (m: LabModel): number => m.devices.reduce((count, device) => count + (device.drying?.length ?? 0), 0);
+
 const temp = (now: number | null, target: number | null) => (now === null ? null : `${Math.round(now)}°${target ? `/${Math.round(target)}°` : ""}`);
 
 const dryingTime = (seconds: number | null): string | null => {
@@ -124,7 +126,8 @@ const chipFor = (m: LabModel): { label: string; tone: Tone } =>
     : m.status === "STALE" ? { label: "FEED STALE", tone: "bad" }
       : m.errors ? { label: `${m.errors} ERROR`, tone: "bad" }
         : m.roster?.missing ? { label: `${m.roster.present}/${m.roster.expected} IN FEED`, tone: "warn" }
-        : m.active ? { label: `${m.active} ACTIVE`, tone: "info" } : { label: "ALL IDLE", tone: "good" };
+        : m.active ? { label: `${m.active} ACTIVE`, tone: "info" }
+          : activeDryers(m) ? { label: `${activeDryers(m)} AMS DRYING`, tone: "info" } : { label: "ALL IDLE", tone: "good" };
 
 export const PRINTERS_SOURCE = { id: "printers", url: "/printers-data/current.json", schema: "AP3X-PRINTERS-1", stampField: "generated_at", maxAgeMs: STALE_MS, optional: true };
 
