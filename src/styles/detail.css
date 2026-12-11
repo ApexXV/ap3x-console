@@ -1,4 +1,4 @@
-.detail-overlay { position: absolute; inset: 0; z-index: 30; background: rgba(4, 13, 19, .72); display: flex; padding: 3% 4%; }
+.detail-overlay { position: absolute; inset: 0; z-index: 36; background: rgba(4, 13, 19, .72); display: flex; padding: 3% 4%; }
 .detail-overlay[hidden] { display: none; }
 .detail { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .6em; padding: 1em 1.2em; min-height: 0; }
 .detail-head { display: flex; align-items: center; gap: 1em; }
