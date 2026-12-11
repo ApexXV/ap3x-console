@@ -10,12 +10,18 @@ import "./lab.css";
 type Kind = "fdm" | "resin" | "laser";
 type State = "printing" | "cutting" | "preparing" | "paused" | "finished" | "idle" | "error" | "offline" | "unknown";
 
+export interface DryingUnit {
+  unitId: number; unit: string; remaining: number | null; total: number | null;
+  material: string | null; targetC: number | null;
+}
+
 export interface LabDevice {
   key: string; name: string; model: string | null; kind: Kind; state: State;
   error: string | null; note: string | null; updatedAt: string | null;
   job: { name: string | null; progress: number | null; elapsed: number | null; remaining: number | null; layer: number | null; layers: number | null } | null;
   temps: { nozzle: number | null; nozzleTarget: number | null; bed: number | null; bedTarget: number | null; chamber: number | null; vat: number | null };
   material: string | null; materialLeft: number | null; power: number | null;
+  drying: DryingUnit[] | null; // null: no AMS telemetry; []: telemetry received, none drying
 }
 
 export interface LabModel {
@@ -42,6 +48,17 @@ export function parseLab(payload: unknown, now: number): LabModel {
     const job = asDict(d.job), temps = asDict(d.temps);
     const state = (text(d.state)?.toLowerCase() ?? "unknown") as State;
     const kind = (text(d.kind)?.toLowerCase() ?? "fdm") as Kind;
+    const drying: DryingUnit[] | null = Array.isArray(d.drying) ? rows(d.drying).slice(0, 8).flatMap((unit) => {
+      const unitId = num(unit.unit_id);
+      if (text(unit.state)?.toLowerCase() !== "drying" || unitId === null) return [];
+      const remaining = num(unit.remaining_s), total = num(unit.total_s);
+      return [{
+        unitId, unit: text(unit.unit) ?? `AMS ID ${unitId}`,
+        remaining: remaining !== null && remaining >= 0 ? remaining : null,
+        total: total !== null && total >= 0 ? total : null,
+        material: text(unit.material), targetC: num(unit.target_c),
+      }];
+    }) : null;
     return {
       key: text(d.key) ?? text(d.name) ?? "device", name: text(d.name) ?? "Device", model: text(d.model),
       kind: KIND_LABEL[kind] ? kind : "fdm", state: STATE_LABEL[state] ? state : "unknown",
@@ -52,6 +69,7 @@ export function parseLab(payload: unknown, now: number): LabModel {
       } : null,
       temps: { nozzle: num(temps.nozzle), nozzleTarget: num(temps.nozzle_target), bed: num(temps.bed), bedTarget: num(temps.bed_target), chamber: num(temps.chamber), vat: num(temps.vat) },
       material: text(d.material), materialLeft: num(d.material_left_pct), power: num(d.laser_power_pct),
+      drying,
     };
   });
   const age = sinceMs(feed.generated_at, now);
@@ -63,7 +81,32 @@ export function parseLab(payload: unknown, now: number): LabModel {
   };
 }
 
+export const activeDryers = (m: LabModel): number => m.devices.reduce((count, device) => count + (device.drying?.length ?? 0), 0);
+
 const temp = (now: number | null, target: number | null) => (now === null ? null : `${Math.round(now)}°${target ? `/${Math.round(target)}°` : ""}`);
+
+const dryingTime = (seconds: number | null): string | null => {
+  if (seconds === null) return null;
+  const hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60);
+  return hours ? `${hours}H${minutes ? ` ${String(minutes).padStart(2, "0")}M` : ""}` : `${Math.max(0, minutes)}M`;
+};
+
+export function dryingTileLine(d: LabDevice): string | null {
+  const first = d.drying?.[0];
+  if (!first) return null;
+  const time = first.remaining !== null ? `${dryingTime(first.remaining)} LEFT`
+    : first.total !== null ? `${dryingTime(first.total)} CYCLE` : null;
+  const count = d.drying?.length ?? 0;
+  return [first.unit, "DRYING", time, count > 1 ? `+${count - 1} MORE` : null].filter(Boolean).join(" · ");
+}
+
+function dryingDetailLine(unit: DryingUnit): string {
+  return ["DRYING", unit.remaining !== null ? `${dryingTime(unit.remaining)} LEFT` : null,
+    unit.total !== null ? `${dryingTime(unit.total)} CYCLE` : null, unit.material,
+    unit.targetC !== null ? `${Math.round(unit.targetC)}°C TARGET` : null].filter(Boolean).join(" · ");
+}
+
+const isBambu = (d: LabDevice) => d.kind === "fdm" && /bambu/i.test(d.model ?? "");
 
 export function deviceLine(d: LabDevice, now: number): string {
   if (d.state === "error") return d.error ?? "Needs attention";
@@ -83,7 +126,8 @@ const chipFor = (m: LabModel): { label: string; tone: Tone } =>
     : m.status === "STALE" ? { label: "FEED STALE", tone: "bad" }
       : m.errors ? { label: `${m.errors} ERROR`, tone: "bad" }
         : m.roster?.missing ? { label: `${m.roster.present}/${m.roster.expected} IN FEED`, tone: "warn" }
-        : m.active ? { label: `${m.active} ACTIVE`, tone: "info" } : { label: "ALL IDLE", tone: "good" };
+        : m.active ? { label: `${m.active} ACTIVE`, tone: "info" }
+          : activeDryers(m) ? { label: `${activeDryers(m)} AMS DRYING`, tone: "info" } : { label: "ALL IDLE", tone: "good" };
 
 export const PRINTERS_SOURCE = { id: "printers", url: "/printers-data/current.json", schema: "AP3X-PRINTERS-1", stampField: "generated_at", maxAgeMs: STALE_MS, optional: true };
 
@@ -123,6 +167,8 @@ export const labModule: ModuleManifest<LabModel, LabSettings> = {
       const meter = el("div", "lab-meter");
       meter.append(bar(showing ? pct ?? 0 : 0, tone), el("span", "", showing && pct !== null ? `${Math.round(pct * 100)}%` : ""));
       tile.append(head, meter, el("small", "", deviceLine(d, ctx.now)));
+      const drying = dryingTileLine(d);
+      if (drying) tile.append(el("small", "lab-drying-line", drying));
       return tile;
     }));
     body.replaceChildren(grid);
@@ -168,6 +214,18 @@ export const labModule: ModuleManifest<LabModel, LabSettings> = {
         el("span", "", ACTIVE.has(d.state) && remaining !== null
           ? `${etaText(remaining)} LEFT · DONE ${clockOf(new Date(ctx.now + remaining * 1000).toISOString())}` : deviceLine(d, ctx.now)));
       card.append(big);
+      if (isBambu(d) || d.drying !== null) {
+        const drying = el("div", "lab-drying-detail");
+        drying.append(el("strong", "", "AMS DRYING"));
+        if (d.drying === null) drying.append(el("span", "lab-drying-empty", "STATUS UNAVAILABLE"));
+        else if (!d.drying.length) drying.append(el("span", "lab-drying-empty", "NO ACTIVE DRYERS"));
+        else for (const unit of d.drying) {
+          const row = el("div", "lab-drying-unit");
+          row.append(el("b", "", unit.unit), el("span", "", dryingDetailLine(unit)));
+          drying.append(row);
+        }
+        card.append(drying);
+      }
       const t = d.temps;
       const facts: [string, string][] = [
         ["STATE", d.state === "error" ? d.error ?? "ERROR" : label],
@@ -244,9 +302,11 @@ export const labModule: ModuleManifest<LabModel, LabSettings> = {
           { key: "x1c", name: "X1C", kind: "fdm", model: "Bambu Lab X1 Carbon", state: "printing", material: "PETG", temps: { nozzle: 240, nozzle_target: 240, bed: 80, bed_target: 80 },
             job: { name: "Sample X1C print", progress: 0.91, elapsed_s: 9800, remaining_s: 1020, layer: 182, layers: 200 }, updated_at: at(0) },
           { key: "h2c", name: "H2C", kind: "fdm", model: "Bambu Lab H2C", state: "finished", material: "PLA",
-            job: { name: "Sample H2C print", progress: 1, elapsed_s: 7200, remaining_s: 0 }, updated_at: at(0) },
+            job: { name: "Sample H2C print", progress: 1, elapsed_s: 7200, remaining_s: 0 },
+            drying: [{ unit_id: 128, unit: "AMS HT-A", state: "drying", remaining_s: 171780, total_s: 172800, material: "TPU", target_c: 65 }], updated_at: at(0) },
           { key: "p2s", name: "P2S", kind: "fdm", model: "Bambu Lab P2S", state: "error", error: "Printer error 0700-8001", material: "PLA",
-            temps: { nozzle: 210, nozzle_target: 210, bed: 60, bed_target: 60 }, job: { name: "Sample P2S print", progress: 0.37, elapsed_s: 3100, remaining_s: 5300, layer: 88, layers: 240 }, updated_at: at(0) },
+            temps: { nozzle: 210, nozzle_target: 210, bed: 60, bed_target: 60 }, job: { name: "Sample P2S print", progress: 0.37, elapsed_s: 3100, remaining_s: 5300, layer: 88, layers: 240 },
+            drying: [{ unit_id: 0, unit: "AMS 2 Pro", state: "drying", remaining_s: 5400, total_s: 14400, material: "PLA", target_c: 55 }], updated_at: at(0) },
           { key: "r1", name: "R1 LASER", kind: "laser", model: "Bambu Lab R1", state: "cutting", laser_power_pct: 70, material: "3 mm birch ply",
             job: { name: "Sample laser cut", progress: 0.24, elapsed_s: 300, remaining_s: 950 }, updated_at: at(0) },
         ],
