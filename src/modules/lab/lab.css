@@ -35,5 +35,6 @@
 .lab-picker.is-roster { grid-auto-columns: minmax(5em, 1fr); overflow-x: auto; }
 .lab-picker .btn { min-height: 2.4em; font-size: .6em; border-bottom: .2em solid var(--tone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-cards.is-single { grid-template-columns: minmax(0, 1fr); }
+.lab-cards.is-single .lab-card { overflow-y: auto; }
 .lab-cards.is-single .lab-card .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .lab-cards.is-single .lab-big b { font-size: 3em; }
