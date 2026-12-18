@@ -11,6 +11,17 @@
 .cam-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 1em; text-align: center; color: var(--dim); font-size: .55em; letter-spacing: .2em; }
 .cam-empty[hidden] { display: none; }
 .cam-watch { justify-self: center; min-height: 2.6em; padding: 0 1.6em; font-size: .8em; letter-spacing: .16em; }
+.cam-detail-actions { display: flex; align-items: stretch; gap: .5em; min-width: 0; }
+.cam-detail-actions .cam-watch { flex: 0 0 auto; align-self: stretch; padding: 0 .8em; font-size: .65em; white-space: nowrap; }
+.cam-tv-control { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto; align-items: center; gap: .13em .27em; padding: .2em .33em;
+  border: 1px solid var(--line-strong); background: rgba(7, 23, 34, .7); }
+.cam-tv-prompt { grid-column: 1; grid-row: 1; font-size: .55em; letter-spacing: .09em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-tv-status { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .48em; letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-tv-control .btn { grid-row: 1 / 3; min-width: 3.3em; min-height: 2.5em; padding: .35em .55em; font-size: .62em; }
+.cam-tv-yes { grid-column: 2; }
+.cam-tv-no { grid-column: 3; }
+.cam-tv-control .btn:disabled { cursor: wait; opacity: .5; }
 .cam-live { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #000; }
 .cam-live-bar { display: flex; align-items: center; gap: 12px; padding: 6px 10px; background: #071722; color: #d8eef3; font: 600 14px/1.2 system-ui, sans-serif; letter-spacing: .12em; }
 .cam-live-bar span { flex: 1; color: #7f9aa6; font-size: 12px; letter-spacing: .04em; }

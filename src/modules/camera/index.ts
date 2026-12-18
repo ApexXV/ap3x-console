@@ -8,7 +8,23 @@ import "./camera.css";
  * short cycle, independent of the console refresh, with a scan sweep on each new frame.
  * Only the image loads; credentials stay in go2rtc's config on the host. */
 
-export interface CameraModel { url: string; mode: RunMode; everyMs: number; label: string; streamUrl: string | null; liveMinutes: number }
+type TvCameraId = "x1c" | "h2c" | "p2s";
+type TvFocus = TvCameraId | "r1" | "formlabs" | "h3c" | "grid";
+const TV_FOCUS_URL = "http://100.75.103.34:8792/state";
+const TV_FOCUS_VALUES: readonly TvFocus[] = ["grid", "x1c", "h2c", "p2s", "r1", "formlabs", "h3c"];
+
+function tvCameraId(value: unknown): TvCameraId | null {
+  return value === "x1c" || value === "h2c" || value === "p2s" ? value : null;
+}
+
+function tvFocus(value: unknown): TvFocus | null {
+  return TV_FOCUS_VALUES.find((candidate) => candidate === value) ?? null;
+}
+
+export interface CameraModel {
+  url: string; mode: RunMode; everyMs: number; label: string; streamUrl: string | null; liveMinutes: number;
+  tvFocusId?: TvCameraId | null;
+}
 
 const state = new WeakMap<HTMLElement, { timer: ReturnType<typeof setInterval>; lastGood: number; url: string }>();
 /** Last good frame per URL, so the chip the console redraws each refresh reflects the frame loop. */
@@ -90,7 +106,74 @@ export function openLive(m: CameraModel, host: HTMLElement = document.body): voi
   live = { layer, timer: setTimeout(closeLive, m.liveMinutes * 60_000) };
 }
 
-export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSeconds: number; label: string; streamUrl: string; liveMinutes: number }> = {
+async function requestTvFocus(next?: TvFocus): Promise<TvFocus> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  const options: RequestInit = { cache: "no-store", signal: controller.signal };
+  if (next !== undefined) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify({ focus: next });
+  }
+  try {
+    const response = await fetch(TV_FOCUS_URL, options);
+    if (!response.ok) throw new Error("TV focus service did not accept the request");
+    const payload: unknown = await response.json();
+    const value = payload !== null && typeof payload === "object" && "focus" in payload
+      ? tvFocus(payload.focus) : null;
+    if (!value) throw new Error("TV focus service returned an invalid state");
+    return value;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function tvControls(id: TvCameraId, label: string): HTMLElement {
+  const controls = el("div", "cam-tv-control");
+  const prompt = el("strong", "cam-tv-prompt", `EXPAND ${label.toUpperCase()} ON TV?`);
+  const status = el("span", "cam-tv-status", "CHECKING TV");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  let busy = false;
+  let revision = 0;
+  const updateKnown = (focus: TvFocus) => {
+    status.textContent = focus === id ? `${label.toUpperCase()} ON TV`
+      : focus === "grid" ? "TV SHOWING GRID" : `${focus.toUpperCase()} ON TV`;
+    yes.classList.toggle("is-active", focus === id);
+    no.classList.toggle("is-active", focus === "grid");
+    yes.setAttribute("aria-pressed", String(focus === id));
+    no.setAttribute("aria-pressed", String(focus === "grid"));
+  };
+  const send = async (next: TvFocus) => {
+    if (busy) return;
+    revision++;
+    busy = true;
+    yes.disabled = no.disabled = true;
+    status.textContent = "UPDATING TV";
+    try {
+      const confirmed = await requestTvFocus(next);
+      if (confirmed !== next) throw new Error("TV focus service did not confirm the change");
+      updateKnown(confirmed);
+    } catch {
+      status.textContent = "TV CHANGE FAILED · RETRY";
+    } finally {
+      busy = false;
+      yes.disabled = no.disabled = false;
+    }
+  };
+  const yes = button("YES", `Expand ${label} on the TV`, () => { void send(id); }, "btn cam-tv-yes");
+  const no = button("NO", "Return the TV to the camera grid", () => { void send("grid"); }, "btn cam-tv-no");
+  controls.append(prompt, status, yes, no);
+  const initialRevision = revision;
+  void requestTvFocus().then((focus) => {
+    if (revision === initialRevision) updateKnown(focus);
+  }).catch(() => {
+    if (revision === initialRevision) status.textContent = "TV STATUS UNAVAILABLE";
+  });
+  return controls;
+}
+
+export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSeconds: number; label: string; streamUrl: string; liveMinutes: number; tvFocusId?: string }> = {
   id: "camera",
   title: "CAMERA",
   description: "A camera still frame refreshed every few seconds from a frame URL such as go2rtc's frame.jpeg.",
@@ -101,6 +184,7 @@ export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSec
   model: (ctx) => ({
     url: ctx.settings.url, mode: ctx.mode, everyMs: Math.max(2, ctx.settings.refreshSeconds) * 1000, label: ctx.settings.label,
     streamUrl: ctx.settings.streamUrl || null, liveMinutes: Math.min(60, Math.max(1, ctx.settings.liveMinutes || 10)),
+    tvFocusId: tvCameraId(ctx.settings.tvFocusId),
   }),
 
   render(body, m) {
@@ -122,10 +206,15 @@ export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSec
     if (m.mode !== "demo") img.src = `${m.url}${m.url.includes("?") ? "&" : "?"}v=${Date.now()}`;
     frame.append(img);
     const sections = [m.mode === "demo" ? note("Live frames are shown on the host only.") : frame];
-    if (m.streamUrl && m.mode === "live") sections.push(button("▶ WATCH LIVE", "Open the live video stream", () => openLive(m), "btn cam-watch"));
+    if (m.mode === "live" && (m.streamUrl || m.tvFocusId)) {
+      const actions = el("div", "cam-detail-actions");
+      if (m.streamUrl) actions.append(button("▶ WATCH LIVE", "Open the live video stream", () => openLive(m), "btn cam-watch"));
+      if (m.tvFocusId) actions.append(tvControls(m.tvFocusId, m.label));
+      sections.push(actions);
+    }
     return {
       title: m.label.toUpperCase(), foot: "Still frames and live video come from the host's camera relay; nothing is recorded by the console",
-      columns: "minmax(0, 1fr)", rows: m.streamUrl && m.mode === "live" ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)",
+      columns: "minmax(0, 1fr)", rows: sections.length > 1 ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)",
       sections,
     };
   },

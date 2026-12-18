@@ -146,15 +146,15 @@ export const labModule: ModuleManifest<LabModel, LabSettings> = {
   render(body, m, ctx) {
     if (!m.devices.length && !m.roster) { body.replaceChildren(el("p", "empty", m.status === "NO FEED" ? "No printer feed yet" : "No devices in the feed")); return; }
     const grid = el("div", m.roster ? "lab-grid is-roster" : "lab-grid");
-    const entries = m.roster ? labRosterEntries(m) : m.devices.slice(0, 6).map((device) => ({ name: device.name, kind: device.kind, device }));
-    grid.append(...entries.map(({ name, kind, device: d }) => {
+    const entries = m.roster ? labRosterEntries(m) : m.devices.slice(0, 6).map((device) => ({ name: device.name, kind: device.kind, device, planned: false, pendingLabel: undefined }));
+    grid.append(...entries.map(({ name, kind, device: d, planned, pendingLabel }) => {
       if (!d) {
         const tile = el("div", "lab-tile is-absent");
         setTone(tile, "muted");
         const head = el("div", "lab-head");
         head.append(el("b", "", name), el("span", "lab-kind", KIND_LABEL[kind]),
-          el("em", "", m.status === "NO FEED" ? "NO FEED" : "NOT IN FEED"));
-        tile.append(head, el("small", "", m.status === "NO FEED" ? "Lab collector unavailable" : "Status not connected"));
+          el("em", "", planned ? pendingLabel ?? "PLANNED" : m.status === "NO FEED" ? "NO FEED" : "NOT IN FEED"));
+        tile.append(head, el("small", "", planned ? pendingLabel === "ARRIVING" ? "Awaiting delivery" : "Setup pending" : m.status === "NO FEED" ? "Lab collector unavailable" : "Status not connected"));
         return tile;
       }
       const [label, tone] = STATE_LABEL[d.state];
@@ -181,20 +181,20 @@ export const labModule: ModuleManifest<LabModel, LabSettings> = {
 
   detail(m, ctx, hooks) {
     // Small screens show one device at a time with a picker; wide screens show every card.
-    const entries = m.roster ? labRosterEntries(m) : m.devices.map((device) => ({ name: device.name, kind: device.kind, device }));
+    const entries = m.roster ? labRosterEntries(m) : m.devices.map((device) => ({ name: device.name, kind: device.kind, device, planned: false, pendingLabel: undefined }));
     const single = ctx.stageWidth < 1600 && entries.length > 1;
     const selected = Math.min(Number(hooks.state.device ?? 0), Math.max(0, entries.length - 1));
     const cards = el("div", single ? "lab-cards is-single" : "lab-cards");
-    cards.append(...(single ? entries.slice(selected, selected + 1) : entries).map(({ name, kind, device: d }) => {
+    cards.append(...(single ? entries.slice(selected, selected + 1) : entries).map(({ name, kind, device: d, planned, pendingLabel }) => {
       if (!d) {
-        const state = m.status === "NO FEED" ? "NO FEED" : "NOT IN FEED";
+        const state = planned ? pendingLabel ?? "PLANNED" : m.status === "NO FEED" ? "NO FEED" : "NOT IN FEED";
         const card = el("section", "lab-card is-absent");
         setTone(card, "muted");
         const head = el("header"), title = el("div");
         title.append(el("b", "", name), el("small", "", KIND_LABEL[kind]));
         head.append(title, tag(state, "muted"));
         const big = el("div", "lab-big");
-        big.append(el("b", "", state), el("span", "", m.status === "NO FEED" ? "Lab collector unavailable" : "No status from lab collector"));
+        big.append(el("b", "", state), el("span", "", planned ? pendingLabel === "ARRIVING" ? "Awaiting delivery" : "Camera and telemetry pending" : m.status === "NO FEED" ? "Lab collector unavailable" : "No status from lab collector"));
         card.append(head, big);
         return card;
       }
