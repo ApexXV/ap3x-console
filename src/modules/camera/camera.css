@@ -11,9 +11,9 @@
 .cam-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 1em; text-align: center; color: var(--dim); font-size: .55em; letter-spacing: .2em; }
 .cam-empty[hidden] { display: none; }
 .cam-watch { justify-self: center; min-height: 2.6em; padding: 0 1.6em; font-size: .8em; letter-spacing: .16em; }
-.cam-detail-actions { display: flex; align-items: stretch; gap: .5em; min-width: 0; }
-.cam-detail-actions .cam-watch { flex: 0 0 auto; align-self: stretch; padding: 0 .8em; font-size: .65em; white-space: nowrap; }
-.cam-tv-control { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+.cam-detail-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; gap: .35em .5em; min-width: 0; }
+.cam-detail-actions .cam-watch { grid-column: 1; grid-row: 1; align-self: stretch; padding: 0 .8em; font-size: .65em; white-space: nowrap; }
+.cam-tv-control { grid-column: 2; grid-row: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows: auto auto; align-items: center; gap: .13em .27em; padding: .2em .33em;
   border: 1px solid var(--line-strong); background: rgba(7, 23, 34, .7); }
 .cam-tv-prompt { grid-column: 1; grid-row: 1; font-size: .55em; letter-spacing: .09em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -22,6 +22,14 @@
 .cam-tv-yes { grid-column: 2; }
 .cam-tv-no { grid-column: 3; }
 .cam-tv-control .btn:disabled { cursor: wait; opacity: .5; }
+.cam-music-control { grid-column: 1 / -1; grid-row: 2; min-width: 0; display: flex; align-items: center; gap: .3em;
+  padding: .25em .4em; border: 1px solid var(--line-strong); background: rgba(7, 23, 34, .7); }
+.cam-music-copy { flex: 1 1 0; min-width: 0; display: grid; gap: .13em; }
+.cam-music-prompt { font-size: .62em; letter-spacing: .09em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-music-status { color: var(--muted); font-size: .5em; letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-music-control .btn { flex: 0 0 auto; min-height: 36px; padding: .25em .5em; font-size: .68em; white-space: nowrap; }
+.cam-music-control .btn.is-active { border-color: var(--good); color: var(--good); }
+.cam-music-control .btn:disabled { cursor: wait; opacity: .5; }
 .cam-live { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #000; }
 .cam-live-bar { display: flex; align-items: center; gap: 12px; padding: 6px 10px; background: #071722; color: #d8eef3; font: 600 14px/1.2 system-ui, sans-serif; letter-spacing: .12em; }
 .cam-live-bar span { flex: 1; color: #7f9aa6; font-size: 12px; letter-spacing: .04em; }

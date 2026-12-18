@@ -10,8 +10,8 @@ const settings = {
   tvFocusId: "h2c",
 };
 
-const response = (focus: string): Response =>
-  ({ ok: true, json: async () => ({ focus }) }) as Response;
+const response = (focus: string, music = { playing: true, volume: 0.1, revision: 0 }): Response =>
+  ({ ok: true, json: async () => ({ focus, music }) }) as Response;
 
 function detail(mode: "live" | "demo" = "live", tvFocusId: string | undefined = "h2c"): HTMLElement {
   const ctx = { now: Date.now(), mode, stageWidth: 800, sources: {}, settings: { ...settings, tvFocusId } };
@@ -80,6 +80,74 @@ describe("LabTouch camera TV control", () => {
 
   it("keeps controls off unlinked cameras and demo layouts", () => {
     expect(detail("live", "r1").querySelector(".cam-tv-control")).toBeNull();
+    expect(document.querySelector(".cam-music-control")).toBeNull();
     expect(detail("demo").querySelector(".cam-tv-control")).toBeNull();
+    expect(document.querySelector(".cam-music-control")).toBeNull();
+  });
+
+  it("starts, pauses, and adjusts TV music from LabTouch with confirmed state", async () => {
+    let music = { playing: true, volume: 0.1, revision: 0 };
+    const commands: unknown[] = [];
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit): Promise<Response> => {
+      if (options?.method === "POST") {
+        const command = JSON.parse(String(options.body)) as { music?: { playing?: boolean; volume?: number } };
+        if (command.music) {
+          commands.push(command);
+          music = { ...music, ...command.music, revision: music.revision + 1 };
+        }
+      }
+      return response("grid", music);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const root = detail();
+    const status = root.querySelector<HTMLElement>(".cam-music-status")!;
+    const play = root.querySelector<HTMLButtonElement>(".cam-music-play")!;
+    const pause = root.querySelector<HTMLButtonElement>(".cam-music-pause")!;
+    const quieter = root.querySelector<HTMLButtonElement>(".cam-music-quieter")!;
+    const louder = root.querySelector<HTMLButtonElement>(".cam-music-louder")!;
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PLAY · VOL 10%"));
+    expect(play.getAttribute("aria-pressed")).toBe("true");
+
+    pause.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PAUSE · VOL 10%"));
+    expect(pause.getAttribute("aria-pressed")).toBe("true");
+    play.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PLAY · VOL 10%"));
+    louder.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PLAY · VOL 20%"));
+    quieter.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PLAY · VOL 10%"));
+
+    expect(commands).toEqual([
+      { music: { playing: false } }, { music: { playing: true } },
+      { music: { volume: 0.2 } }, { music: { volume: 0.1 } },
+    ]);
+    expect(fetchMock.mock.calls.every(([url]) => String(url) === "http://100.75.103.34:8792/state")).toBe(true);
+  });
+
+  it("shows TV music command failure and retries only when tapped again", async () => {
+    let fail = true;
+    let music = { playing: true, volume: 0.1, revision: 0 };
+    let posts = 0;
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit): Promise<Response> => {
+      if (options?.method === "POST" && JSON.parse(String(options.body)).music) {
+        posts++;
+        if (fail) { fail = false; return { ok: false } as Response; }
+        music = { ...music, playing: false, revision: music.revision + 1 };
+      }
+      return response("grid", music);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const root = detail();
+    const status = root.querySelector<HTMLElement>(".cam-music-status")!;
+    const pause = root.querySelector<HTMLButtonElement>(".cam-music-pause")!;
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PLAY · VOL 10%"));
+    pause.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("MUSIC CHANGE FAILED · RETRY"));
+    expect(posts).toBe(1);
+    expect(pause.disabled).toBe(false);
+    pause.click();
+    await vi.waitFor(() => expect(status.textContent).toBe("TV SET TO PAUSE · VOL 10%"));
+    expect(posts).toBe(2);
   });
 });
