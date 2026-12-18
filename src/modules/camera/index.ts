@@ -10,6 +10,7 @@ import "./camera.css";
 
 type TvCameraId = "x1c" | "h2c" | "p2s";
 type TvFocus = TvCameraId | "r1" | "formlabs" | "h3c" | "grid";
+interface TvMusic { playing: boolean; volume: number; revision: number }
 const TV_FOCUS_URL = "http://100.75.103.34:8792/state";
 const TV_FOCUS_VALUES: readonly TvFocus[] = ["grid", "x1c", "h2c", "p2s", "r1", "formlabs", "h3c"];
 
@@ -128,6 +129,31 @@ async function requestTvFocus(next?: TvFocus): Promise<TvFocus> {
   }
 }
 
+async function requestTvMusic(next?: { playing?: boolean; volume?: number }): Promise<TvMusic> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  const options: RequestInit = { cache: "no-store", signal: controller.signal };
+  if (next !== undefined) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify({ music: next });
+  }
+  try {
+    const response = await fetch(TV_FOCUS_URL, options);
+    if (!response.ok) throw new Error("TV music service did not accept the request");
+    const payload: unknown = await response.json();
+    if (payload === null || typeof payload !== "object" || !("music" in payload)) throw new Error("TV music state unavailable");
+    const music = payload.music;
+    if (music === null || typeof music !== "object" || !("playing" in music) || !("volume" in music) || !("revision" in music)
+      || typeof music.playing !== "boolean" || typeof music.volume !== "number" || !Number.isFinite(music.volume)
+      || music.volume < 0 || music.volume > 1 || typeof music.revision !== "number" || !Number.isSafeInteger(music.revision)
+      || music.revision < 0) throw new Error("TV music service returned an invalid state");
+    return { playing: music.playing, volume: music.volume, revision: music.revision };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function tvControls(id: TvCameraId, label: string): HTMLElement {
   const controls = el("div", "cam-tv-control");
   const prompt = el("strong", "cam-tv-prompt", `EXPAND ${label.toUpperCase()} ON TV?`);
@@ -173,6 +199,72 @@ function tvControls(id: TvCameraId, label: string): HTMLElement {
   return controls;
 }
 
+function tvMusicControls(): HTMLElement {
+  const controls = el("div", "cam-music-control");
+  const copy = el("div", "cam-music-copy");
+  const prompt = el("strong", "cam-music-prompt", "LOFI TOKYO · TV");
+  const status = el("span", "cam-music-status", "CHECKING TV MUSIC");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  copy.append(prompt, status);
+  let current: TvMusic | null = null;
+  let busy = false;
+  let revision = 0;
+  const refreshDisabled = () => {
+    play.disabled = pause.disabled = busy;
+    quieter.disabled = busy || current === null || current.volume <= 0;
+    louder.disabled = busy || current === null || current.volume >= 1;
+  };
+  const updateKnown = (music: TvMusic) => {
+    current = music;
+    const percent = Math.round(music.volume * 100);
+    status.textContent = `TV SET TO ${music.playing ? "PLAY" : "PAUSE"} · VOL ${percent}%`;
+    play.classList.toggle("is-active", music.playing);
+    pause.classList.toggle("is-active", !music.playing);
+    play.setAttribute("aria-pressed", String(music.playing));
+    pause.setAttribute("aria-pressed", String(!music.playing));
+    refreshDisabled();
+  };
+  const send = async (next: { playing?: boolean; volume?: number }) => {
+    if (busy) return;
+    revision++;
+    busy = true;
+    refreshDisabled();
+    status.textContent = "UPDATING TV MUSIC";
+    try {
+      const confirmed = await requestTvMusic(next);
+      if ((next.playing !== undefined && confirmed.playing !== next.playing)
+        || (next.volume !== undefined && Math.abs(confirmed.volume - next.volume) > 0.001)) {
+        throw new Error("TV music service did not confirm the change");
+      }
+      updateKnown(confirmed);
+    } catch {
+      status.textContent = "MUSIC CHANGE FAILED · RETRY";
+    } finally {
+      busy = false;
+      refreshDisabled();
+    }
+  };
+  const changeVolume = (step: number) => {
+    if (!current) return;
+    const percent = Math.max(0, Math.min(100, Math.round(current.volume * 100) + step));
+    void send({ volume: percent / 100 });
+  };
+  const play = button("▶ PLAY", "Start or retry LoFi Tokyo on the TV", () => { void send({ playing: true }); }, "btn cam-music-play");
+  const pause = button("❚❚ PAUSE", "Pause LoFi Tokyo on the TV", () => { void send({ playing: false }); }, "btn cam-music-pause");
+  const quieter = button("VOL −", "Lower TV music volume by 10 percent", () => changeVolume(-10), "btn cam-music-quieter");
+  const louder = button("VOL +", "Raise TV music volume by 10 percent", () => changeVolume(10), "btn cam-music-louder");
+  controls.append(copy, play, pause, quieter, louder);
+  refreshDisabled();
+  const initialRevision = revision;
+  void requestTvMusic().then((music) => {
+    if (revision === initialRevision) updateKnown(music);
+  }).catch(() => {
+    if (revision === initialRevision) status.textContent = "TV MUSIC STATUS UNAVAILABLE";
+  });
+  return controls;
+}
+
 export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSeconds: number; label: string; streamUrl: string; liveMinutes: number; tvFocusId?: string }> = {
   id: "camera",
   title: "CAMERA",
@@ -209,7 +301,7 @@ export const cameraModule: ModuleManifest<CameraModel, { url: string; refreshSec
     if (m.mode === "live" && (m.streamUrl || m.tvFocusId)) {
       const actions = el("div", "cam-detail-actions");
       if (m.streamUrl) actions.append(button("▶ WATCH LIVE", "Open the live video stream", () => openLive(m), "btn cam-watch"));
-      if (m.tvFocusId) actions.append(tvControls(m.tvFocusId, m.label));
+      if (m.tvFocusId) actions.append(tvControls(m.tvFocusId, m.label), tvMusicControls());
       sections.push(actions);
     }
     return {

@@ -14,7 +14,7 @@ Set that URL in `/etc/labtouch/kiosk.env` (`KIOSK_URL=...`) on LabTouch1 and run
 | --- | --- | --- |
 | HOME | Clock, date, outdoor temperature; tiles for expected printer feed coverage, machines, network (tap to open the page) | `/printers-data`, `/node-status-data`, `/lab-node-data`, `/api/weather` |
 | PRINTERS | X1C, H2C, P2S, R1 Laser awaiting setup, Form Studio 1 arriving, and H3C awaiting setup; any additional feed devices follow; tap for one device at a time | `/printers-data/current.json` (AP3X-PRINTERS-1) |
-| CAMERAS | X1C, H2C, P2S, and future R1, Form Studio 1, and H3C slots; still frames every 3 s; tap a camera, then WATCH LIVE | rackmain1's go2rtc: `/go2rtc/api/frame.jpeg?src=lab_*`, `/go2rtc/stream.html?src=lab_*` |
+| CAMERAS | X1C, H2C, P2S, and future R1, Form Studio 1, and H3C slots; still frames every 3 s; tap a camera for WATCH LIVE, TV focus, and TV music controls | rackmain1's go2rtc: `/go2rtc/api/frame.jpeg?src=lab_*`, `/go2rtc/stream.html?src=lab_*`; LabPi1 TV state at `100.75.103.34:8792` |
 | CLIMATE | Outside conditions and 7-day forecast; lab temperature, HVAC, and lights reserved | `/api/weather`, `/local-ops-data/current.geojson` (map center for the NWS forecast) |
 | NETWORK | LabPi1 throughput (10 minutes), interfaces, health, and every machine | `/lab-node-data/current.json` (AP3X-LAB-NODE-1), `/node-status-data` |
 
@@ -38,7 +38,9 @@ X1C, H2C, and P2S return nonempty JPEG frames through rackmain1. An unavailable 
 
 In the X1C, H2C, and P2S camera detail view, **SHOW ON TV? YES** expands that camera on LabPi1's HDMI page and **NO** returns the TV to its grid. The console sends the selected camera ID to LabPi1's tailnet-only focus service at `100.75.103.34:8792`. It displays the confirmed state or an error; it does not retry a failed command automatically. The TV page polls the service and keeps playing LoFi Tokyo while the selected camera changes. The control is visible only in the live LabTouch layout, not demo mode.
 
-The optional Wyze Lab Cam relay remains available separately on LabPi1 if that camera is installed. It is not part of the current five-printer camera roster.
+The same camera detail has **LOFI TOKYO · TV** controls. **PLAY** starts or retries music on LabPi1's HDMI player, **PAUSE** stops it, and **VOL − / VOL +** adjust the TV volume in ten-percent steps. These buttons update the tailnet-only TV state service; the displayed status confirms the requested state, while audible output can only be checked after HDMI is connected. A failed command shows an error and waits for another tap. The Pi needs no keyboard or mouse for music control.
+
+The optional Wyze Lab Cam relay remains available separately on LabPi1 if that camera is installed. It is not part of the current six-printer camera roster.
 
 ## Climate and lights
 
