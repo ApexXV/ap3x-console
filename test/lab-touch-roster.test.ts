@@ -30,9 +30,9 @@ describe("full lab touchscreen roster", () => {
       expect(panel && "settings" in panel && "fullRoster" in panel.settings && panel.settings.fullRoster).toBe(true);
     }
     expect(labTouch.regions[2]?.panels.map((panel) => panel.id)).toEqual(["cam-x1c", "cam-h2c", "cam-p2s", "cam-r1", "cam-formlabs", "cam-h3c"]);
-    expect(labTouch.regions[2]?.panels.slice(0, 3).map((panel) =>
+    expect(labTouch.regions[2]?.panels.map((panel) =>
       "settings" in panel && "tvFocusId" in panel.settings ? panel.settings.tvFocusId : null
-    )).toEqual(["x1c", "h2c", "p2s"]);
+    )).toEqual(["x1c", "h2c", "p2s", null, null, "h3c"]);
     expect(missionTouch.regions.find((region) => region.id === "lab")?.panels[0]?.module).toBe("mission-lab");
   });
 

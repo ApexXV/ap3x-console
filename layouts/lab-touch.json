@@ -126,6 +126,7 @@
           "title": "H3C",
           "settings": {
             "label": "H3C",
+            "tvFocusId": "h3c",
             "url": "/go2rtc/api/frame.jpeg?src=lab_h3c_webcam",
             "streamUrl": "/go2rtc/stream.html?src=lab_h3c_webcam&mode=mse",
             "refreshSeconds": 3,

@@ -8,14 +8,14 @@ import "./camera.css";
  * short cycle, independent of the console refresh, with a scan sweep on each new frame.
  * Only the image loads; credentials stay in go2rtc's config on the host. */
 
-type TvCameraId = "x1c" | "h2c" | "p2s";
-type TvFocus = TvCameraId | "r1" | "formlabs" | "h3c" | "grid";
+type TvCameraId = "x1c" | "h2c" | "p2s" | "h3c";
+type TvFocus = TvCameraId | "r1" | "formlabs" | "grid";
 interface TvMusic { playing: boolean; volume: number; revision: number }
 const TV_FOCUS_URL = "http://100.75.103.34:8792/state";
 const TV_FOCUS_VALUES: readonly TvFocus[] = ["grid", "x1c", "h2c", "p2s", "r1", "formlabs", "h3c"];
 
 function tvCameraId(value: unknown): TvCameraId | null {
-  return value === "x1c" || value === "h2c" || value === "p2s" ? value : null;
+  return value === "x1c" || value === "h2c" || value === "p2s" || value === "h3c" ? value : null;
 }
 
 function tvFocus(value: unknown): TvFocus | null {
