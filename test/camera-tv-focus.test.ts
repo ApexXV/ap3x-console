@@ -13,8 +13,8 @@ const settings = {
 const response = (focus: string, music = { playing: true, volume: 0.1, revision: 0 }): Response =>
   ({ ok: true, json: async () => ({ focus, music }) }) as Response;
 
-function detail(mode: "live" | "demo" = "live", tvFocusId: string | undefined = "h2c"): HTMLElement {
-  const ctx = { now: Date.now(), mode, stageWidth: 800, sources: {}, settings: { ...settings, tvFocusId } };
+function detail(mode: "live" | "demo" = "live", tvFocusId: string | undefined = "h2c", label = "H2C"): HTMLElement {
+  const ctx = { now: Date.now(), mode, stageWidth: 800, sources: {}, settings: { ...settings, tvFocusId, label } };
   const model = cameraModule.model(ctx);
   const view = cameraModule.detail!(model, ctx, { state: {}, rebuild() {} });
   const root = document.createElement("div");
@@ -29,14 +29,14 @@ afterEach(() => {
 });
 
 describe("LabTouch camera TV control", () => {
-  it("sends YES for the selected camera and NO for the grid while keeping WATCH LIVE", async () => {
+  it.each([["h2c", "H2C"], ["h3c", "H3C"]] as const)("sends YES for %s and NO for the grid while keeping WATCH LIVE", async (cameraId, label) => {
     let focus = "grid";
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit): Promise<Response> => {
       if (options?.method === "POST") focus = JSON.parse(String(options.body)).focus as string;
       return response(focus);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const root = detail();
+    const root = detail("live", cameraId, label);
     const yes = root.querySelector<HTMLButtonElement>(".cam-tv-yes")!;
     const no = root.querySelector<HTMLButtonElement>(".cam-tv-no")!;
     const status = root.querySelector<HTMLElement>(".cam-tv-status")!;
@@ -45,14 +45,14 @@ describe("LabTouch camera TV control", () => {
     expect(no.getAttribute("aria-pressed")).toBe("true");
 
     yes.click();
-    await vi.waitFor(() => expect(status.textContent).toBe("H2C ON TV"));
+    await vi.waitFor(() => expect(status.textContent).toBe(`${label} ON TV`));
     expect(yes.getAttribute("aria-pressed")).toBe("true");
     no.click();
     await vi.waitFor(() => expect(status.textContent).toBe("TV SHOWING GRID"));
 
     const commands = fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")
       .map(([, options]) => JSON.parse(String(options?.body)).focus);
-    expect(commands).toEqual(["h2c", "grid"]);
+    expect(commands).toEqual([cameraId, "grid"]);
     expect(fetchMock.mock.calls.every(([url]) => String(url) === "http://100.75.103.34:8792/state")).toBe(true);
   });
 
